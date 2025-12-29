@@ -1,9 +1,255 @@
-<h1>EC2 Details</h1>
-<p>Served by Load balancer new</p>
-<pre>
-ID: {{INSTANCE_ID}}
-Type: {{INSTANCE_TYPE}}
-AZ: {{AVAILABILITY_ZONE}}
-Private IP: {{LOCAL_IPV4}}
-Public IP: {{PUBLIC_IPV4}}
-</pre>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dodge Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: Arial, sans-serif;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 500px;
+            height: 600px;
+            background: linear-gradient(180deg, #87ceeb 0%, #e0f6ff 100%);
+            border: 3px solid #333;
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+        
+        #player {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: #ff6b6b;
+            bottom: 20px;
+            left: 230px;
+            border-radius: 5px;
+            transition: left 0.05s;
+        }
+        
+        .obstacle {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            background: #4ecdc4;
+            border-radius: 5px;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #333;
+            font-size: 18px;
+            font-weight: bold;
+            z-index: 100;
+        }
+        
+        #score {
+            margin-bottom: 10px;
+        }
+        
+        #gameOverScreen {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 1000;
+        }
+        
+        #gameOverScreen.show {
+            display: flex;
+        }
+        
+        #gameOverContent {
+            text-align: center;
+            background: white;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+        
+        #gameOverContent h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 36px;
+        }
+        
+        #finalScore {
+            font-size: 28px;
+            color: #667eea;
+            margin-bottom: 30px;
+        }
+        
+        #restartBtn {
+            padding: 15px 40px;
+            font-size: 18px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        
+        #restartBtn:hover {
+            background: #764ba2;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="ui">
+            <div id="score">Score: 0</div>
+            <div id="level">Level: 1</div>
+        </div>
+        <div id="player"></div>
+        <div id="gameOverScreen">
+            <div id="gameOverContent">
+                <h1>Game Over!</h1>
+                <div id="finalScore"></div>
+                <button id="restartBtn">Play Again</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const gameContainer = document.getElementById('gameContainer');
+        const player = document.getElementById('player');
+        const scoreDisplay = document.getElementById('score');
+        const levelDisplay = document.getElementById('level');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreDisplay = document.getElementById('finalScore');
+        const restartBtn = document.getElementById('restartBtn');
+
+        let playerX = 230;
+        let score = 0;
+        let level = 1;
+        let gameRunning = true;
+        let obstacleSpeed = 3;
+        let spawnRate = 0.015;
+
+        const keys = {};
+        
+        window.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        function movePlayer() {
+            if (keys['ArrowLeft'] || keys['a']) playerX -= 7;
+            if (keys['ArrowRight'] || keys['d']) playerX += 7;
+            
+            if (playerX < 0) playerX = 0;
+            if (playerX > gameContainer.offsetWidth - 40) playerX = gameContainer.offsetWidth - 40;
+            
+            player.style.left = playerX + 'px';
+        }
+
+        function createObstacle() {
+            if (Math.random() > 1 - spawnRate) {
+                const obstacle = document.createElement('div');
+                obstacle.className = 'obstacle';
+                obstacle.style.left = Math.random() * (gameContainer.offsetWidth - 60) + 'px';
+                obstacle.style.top = '-60px';
+                obstacle.speed = obstacleSpeed;
+                gameContainer.appendChild(obstacle);
+            }
+        }
+
+        function moveObstacles() {
+            const obstacles = document.querySelectorAll('.obstacle');
+            obstacles.forEach((obs) => {
+                obs.speed += 0.01;
+                let top = parseFloat(obs.style.top);
+                top += obs.speed;
+                obs.style.top = top + 'px';
+                
+                if (top > gameContainer.offsetHeight) {
+                    obs.remove();
+                    score += 10;
+                    scoreDisplay.textContent = 'Score: ' + score;
+                    
+                    if (score % 100 === 0) {
+                        level++;
+                        levelDisplay.textContent = 'Level: ' + level;
+                        obstacleSpeed = 3 + (level - 1) * 0.5;
+                        spawnRate = Math.min(0.015 + (level - 1) * 0.003, 0.04);
+                    }
+                }
+                
+                if (checkCollision(obs)) {
+                    endGame();
+                }
+            });
+        }
+
+        function checkCollision(obs) {
+            const playerRect = player.getBoundingClientRect();
+            const obsRect = obs.getBoundingClientRect();
+            
+            return !(playerRect.right < obsRect.left || 
+                     playerRect.left > obsRect.right || 
+                     playerRect.bottom < obsRect.top || 
+                     playerRect.top > obsRect.bottom);
+        }
+
+        function endGame() {
+            gameRunning = false;
+            finalScoreDisplay.textContent = 'Final Score: ' + score;
+            gameOverScreen.classList.add('show');
+        }
+
+        function restartGame() {
+            playerX = 230;
+            score = 0;
+            level = 1;
+            gameRunning = true;
+            obstacleSpeed = 3;
+            spawnRate = 0.015;
+            
+            scoreDisplay.textContent = 'Score: 0';
+            levelDisplay.textContent = 'Level: 1';
+            gameOverScreen.classList.remove('show');
+            
+            document.querySelectorAll('.obstacle').forEach(obs => obs.remove());
+        }
+
+        restartBtn.addEventListener('click', restartGame);
+
+        function gameLoop() {
+            if (gameRunning) {
+                movePlayer();
+                createObstacle();
+                moveObstacles();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
